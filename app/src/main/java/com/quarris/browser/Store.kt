@@ -1,0 +1,60 @@
+package com.quarris.browser
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Entry(val title: String, val url: String)
+
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("browser", Context.MODE_PRIVATE)
+    private val adBlockState = mutableStateOf(prefs.getBoolean("adBlock", true))
+
+    val bookmarks = EntryList(prefs, "bookmarks")
+    val history = EntryList(prefs, "history", limit = 500)
+
+    var adBlock: Boolean
+        get() = adBlockState.value
+        set(value) {
+            adBlockState.value = value
+            prefs.edit { putBoolean("adBlock", value) }
+        }
+}
+
+class EntryList(private val prefs: SharedPreferences, private val key: String, private val limit: Int = Int.MAX_VALUE) {
+    val items = mutableStateListOf<Entry>()
+
+    init {
+        val json = JSONArray(prefs.getString(key, null) ?: "[]")
+        repeat(json.length()) { json.getJSONObject(it).run { items += Entry(getString("title"), getString("url")) } }
+    }
+
+    operator fun contains(url: String) = items.any { it.url == url }
+
+    fun add(title: String, url: String) {
+        items.removeAll { it.url == url }
+        items.add(0, Entry(title.ifBlank { url }, url))
+        while (items.size > limit) items.removeAt(items.lastIndex)
+        save()
+    }
+
+    fun remove(url: String) {
+        items.removeAll { it.url == url }
+        save()
+    }
+
+    fun toggle(title: String, url: String) = if (url in this) remove(url) else add(title, url)
+
+    fun clear() {
+        items.clear()
+        save()
+    }
+
+    private fun save() = prefs.edit {
+        putString(key, JSONArray(items.map { JSONObject().put("title", it.title).put("url", it.url) }).toString())
+    }
+}
