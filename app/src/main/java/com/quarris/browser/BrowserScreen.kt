@@ -7,10 +7,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -26,25 +30,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,15 +59,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 private enum class Page { Web, Bookmarks, History }
@@ -96,8 +101,7 @@ fun BrowserScreen(browser: Browser) {
 @Composable
 private fun WebPage(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit, navigate: (Page) -> Unit) {
     val tab = browser.current
-    Column(Modifier.fillMaxSize().imePadding()) {
-        AddressBar(tab)
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         key(tab) {
             AndroidView(
                 factory = { tab.webView.apply { (parent as? ViewGroup)?.removeView(this) } },
@@ -110,36 +114,91 @@ private fun WebPage(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit,
 }
 
 @Composable
-private fun AddressBar(tab: Tab) {
-    var field by remember(tab, tab.url) { mutableStateOf(TextFieldValue(tab.url)) }
-    val focus = LocalFocusManager.current
-    val loading = tab.progress < 100
-    Column(Modifier.statusBarsPadding()) {
-        OutlinedTextField(
-            value = field,
-            onValueChange = { field = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .onTripleTap { field = field.copy(selection = TextRange(0, field.text.length)) },
-            placeholder = { Text("Search or type URL") },
-            trailingIcon = {
-                IconButton({ if (loading) tab.webView.stopLoading() else tab.webView.reload() }) {
-                    Icon(if (loading) Icons.Default.Close else Icons.Default.Refresh, if (loading) "Stop" else "Reload")
+private fun BottomBar(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit, navigate: (Page) -> Unit) {
+    val tab = browser.current
+    Box(Modifier.navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarButton(tab.webView::goBack, enabled = tab.canGoBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+            }
+            AddressField(tab, Modifier.weight(1f).padding(2.dp))
+            BarButton(toggleTabs) {
+                val color = if (tabsOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                Box(
+                    Modifier.size(22.dp).border(2.dp, color, MaterialTheme.shapes.extraSmall),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("${browser.tabs.size}", color = color, style = MaterialTheme.typography.labelMedium)
                 }
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = {
-                tab.load(field.text)
-                focus.clearFocus()
-            }),
-            singleLine = true
-        )
-        LinearProgressIndicator(
-            progress = { tab.progress / 100f },
-            modifier = Modifier.fillMaxWidth().alpha(if (loading) 1f else 0f)
-        )
+            }
+            Menu(browser, navigate)
+        }
+        if (tab.progress < 100) {
+            LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp))
+        }
     }
+}
+
+@Composable
+private fun BarButton(onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp, 40.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.38f),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
+@Composable
+private fun AddressField(tab: Tab, modifier: Modifier) {
+    var field by remember(tab, tab.url) { mutableStateOf(TextFieldValue(tab.url)) }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val focus = LocalFocusManager.current
+    val colors = MaterialTheme.colorScheme
+    val loading = tab.progress < 100
+    BasicTextField(
+        value = field,
+        onValueChange = { field = it },
+        modifier = modifier.onTripleTap { field = field.copy(selection = TextRange(0, field.text.length)) },
+        textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = {
+            tab.load(field.text)
+            focus.clearFocus()
+        }),
+        singleLine = true,
+        interactionSource = interaction,
+        cursorBrush = SolidColor(colors.primary),
+        decorationBox = { input ->
+            Row(
+                Modifier
+                    .height(36.dp)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) colors.primary else colors.outline, MaterialTheme.shapes.extraSmall)
+                    .padding(start = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (field.text.isEmpty()) Text("Search or type URL", color = colors.onSurfaceVariant, fontSize = 15.sp)
+                    input()
+                }
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clickable(role = Role.Button) { if (loading) tab.webView.stopLoading() else tab.webView.reload() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (loading) Icons.Default.Close else Icons.Default.Refresh,
+                        if (loading) "Stop" else "Reload",
+                        Modifier.size(20.dp),
+                        tint = colors.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    )
 }
 
 // Watches taps before the text field sees them; the third tap is consumed so the field can't override the selection.
@@ -165,10 +224,39 @@ private fun Modifier.onTripleTap(action: () -> Unit): Modifier {
 }
 
 @Composable
+private fun Menu(browser: Browser, navigate: (Page) -> Unit) {
+    val tab = browser.current
+    val store = browser.store
+    var open by remember { mutableStateOf(false) }
+    val pick = { action: () -> Unit ->
+        open = false
+        action()
+    }
+    Box {
+        BarButton({ open = true }) { Icon(Icons.Default.MoreVert, "Menu") }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text("Forward") }, { pick(tab.webView::goForward) }, enabled = tab.canGoForward)
+            DropdownMenuItem(
+                { Text(if (tab.url in store.bookmarks) "Remove bookmark" else "Bookmark this page") },
+                { pick { store.bookmarks.toggle(tab.title, tab.url) } }
+            )
+            DropdownMenuItem({ Text("New tab") }, { pick { browser.newTab() } })
+            DropdownMenuItem({ Text("Bookmarks") }, { pick { navigate(Page.Bookmarks) } })
+            DropdownMenuItem({ Text("History") }, { pick { navigate(Page.History) } })
+            DropdownMenuItem(
+                { Text("Block ads") },
+                { store.adBlock = !store.adBlock },
+                trailingIcon = { Checkbox(store.adBlock, null) }
+            )
+        }
+    }
+}
+
+@Composable
 private fun TabStrip(browser: Browser) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(browser.tabs) { tab ->
             Circle(tab == browser.current, { browser.current = tab }, { browser.close(tab) }) {
@@ -199,58 +287,4 @@ private fun Circle(selected: Boolean, onClick: () -> Unit, onLongClick: (() -> U
             .combinedClickable(onLongClick = onLongClick, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
-}
-
-@Composable
-private fun BottomBar(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit, navigate: (Page) -> Unit) {
-    val tab = browser.current
-    val store = browser.store
-    var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        IconButton(tab.webView::goBack, enabled = tab.canGoBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-        }
-        IconButton(tab.webView::goForward, enabled = tab.canGoForward) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward")
-        }
-        IconButton({ store.bookmarks.toggle(tab.title, tab.url) }) {
-            val saved = tab.url in store.bookmarks
-            Icon(
-                Icons.Default.Star,
-                "Bookmark",
-                tint = if (saved) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.4f)
-            )
-        }
-        IconButton(toggleTabs) {
-            val color = if (tabsOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current
-            Box(
-                Modifier.size(22.dp).border(2.dp, color, MaterialTheme.shapes.extraSmall),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("${browser.tabs.size}", color = color, style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        Box {
-            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text("New tab") }, {
-                    menu = false
-                    browser.newTab()
-                })
-                DropdownMenuItem({ Text("Bookmarks") }, {
-                    menu = false
-                    navigate(Page.Bookmarks)
-                })
-                DropdownMenuItem({ Text("History") }, {
-                    menu = false
-                    navigate(Page.History)
-                })
-                DropdownMenuItem(
-                    { Text("Block ads") },
-                    { store.adBlock = !store.adBlock },
-                    trailingIcon = { Checkbox(store.adBlock, null) }
-                )
-            }
-        }
-    }
 }
