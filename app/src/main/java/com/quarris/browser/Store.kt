@@ -10,9 +10,12 @@ import org.json.JSONObject
 
 data class Entry(val title: String, val url: String)
 
+enum class Theme { Auto, Light, Dark }
+
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("browser", Context.MODE_PRIVATE)
     private val adBlockState = mutableStateOf(prefs.getBoolean("adBlock", true))
+    private val themeState = mutableStateOf(Theme.entries.find { it.name == prefs.getString("theme", null) } ?: Theme.Auto)
 
     val bookmarks = EntryList(prefs, "bookmarks")
     val history = EntryList(prefs, "history", limit = 500)
@@ -23,6 +26,19 @@ class Store(context: Context) {
             adBlockState.value = value
             prefs.edit { putBoolean("adBlock", value) }
         }
+
+    var theme: Theme
+        get() = themeState.value
+        set(value) {
+            themeState.value = value
+            prefs.edit { putString("theme", value.name) }
+        }
+
+    fun isDark(systemDark: Boolean) = when (theme) {
+        Theme.Auto -> systemDark
+        Theme.Light -> false
+        Theme.Dark -> true
+    }
 }
 
 class EntryList(private val prefs: SharedPreferences, private val key: String, private val limit: Int = Int.MAX_VALUE) {
