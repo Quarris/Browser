@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        browser = Browser(this, intent.dataString ?: HOME)
+        browser = Browser(this, intent.dataString)
         val updater = Updater(this)
         setContent {
             val dark = browser.store.isDark(isSystemInDarkTheme())

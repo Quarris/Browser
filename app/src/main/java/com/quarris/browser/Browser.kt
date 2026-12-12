@@ -10,17 +10,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-const val HOME = "https://duckduckgo.com"
-private const val SEARCH = "https://duckduckgo.com/?q="
-
-class Browser(private val context: Context, startUrl: String) {
+class Browser(private val context: Context, startUrl: String?) {
     val store = Store(context)
     val adBlocker = AdBlocker(context)
     private var dark = store.isDark((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
-    val tabs = mutableStateListOf(createTab(startUrl))
+    val tabs = mutableStateListOf(createTab(startUrl ?: store.engine.home))
     var current by mutableStateOf(tabs.first())
 
-    fun newTab(url: String = HOME) {
+    fun newTab(url: String = store.engine.home) {
         current = createTab(url).also { tabs += it }
     }
 
@@ -31,7 +28,7 @@ class Browser(private val context: Context, startUrl: String) {
         val index = tabs.indexOf(current)
         val old = tabs.toList()
         tabs.clear()
-        old.forEach { tabs += createTab(it.url.ifEmpty { HOME }) }
+        old.forEach { tabs += createTab(it.url.ifEmpty { store.engine.home }) }
         current = tabs[index]
         old.forEach {
             (it.webView.parent as? ViewGroup)?.removeView(it.webView)
@@ -54,11 +51,11 @@ class Browser(private val context: Context, startUrl: String) {
     fun destroy() = tabs.forEach { it.webView.destroy() }
 }
 
-fun toUrl(input: String): String {
+fun toUrl(input: String, engine: SearchEngine): String {
     val text = input.trim()
     return when {
         "://" in text || text.startsWith("about:") -> text
         ' ' !in text && '.' in text -> "https://$text"
-        else -> SEARCH + Uri.encode(text)
+        else -> engine.search + Uri.encode(text)
     }
 }

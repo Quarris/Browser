@@ -19,7 +19,7 @@ import androidx.compose.runtime.setValue
 import java.io.ByteArrayInputStream
 
 @SuppressLint("SetJavaScriptEnabled")
-class Tab(context: Context, browser: Browser) {
+class Tab(context: Context, private val browser: Browser) {
     var url by mutableStateOf("")
         private set
     var title by mutableStateOf("")
@@ -89,7 +89,7 @@ class Tab(context: Context, browser: Browser) {
         }
     }
 
-    fun load(input: String) = webView.loadUrl(toUrl(input))
+    fun load(input: String) = webView.loadUrl(toUrl(input, browser.store.engine))
 
     private fun sync() {
         url = webView.url.orEmpty()

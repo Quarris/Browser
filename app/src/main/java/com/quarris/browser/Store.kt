@@ -12,9 +12,18 @@ data class Entry(val title: String, val url: String)
 
 enum class Theme { Auto, Light, Dark }
 
+enum class SearchEngine(val label: String, val home: String, val search: String) {
+    Google("Google", "https://www.google.com", "https://www.google.com/search?q="),
+    Bing("Bing", "https://www.bing.com", "https://www.bing.com/search?q="),
+    DuckDuckGo("DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q="),
+    Brave("Brave Search", "https://search.brave.com", "https://search.brave.com/search?q="),
+    Ecosia("Ecosia", "https://www.ecosia.org", "https://www.ecosia.org/search?q=")
+}
+
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("browser", Context.MODE_PRIVATE)
     private val adBlockState = mutableStateOf(prefs.getBoolean("adBlock", true))
+    private val engineState = mutableStateOf(SearchEngine.entries.find { it.name == prefs.getString("engine", null) } ?: SearchEngine.Google)
     private val themeState = mutableStateOf(Theme.entries.find { it.name == prefs.getString("theme", null) } ?: Theme.Auto)
 
     val bookmarks = EntryList(prefs, "bookmarks")
@@ -25,6 +34,13 @@ class Store(context: Context) {
         set(value) {
             adBlockState.value = value
             prefs.edit { putBoolean("adBlock", value) }
+        }
+
+    var engine: SearchEngine
+        get() = engineState.value
+        set(value) {
+            engineState.value = value
+            prefs.edit { putString("engine", value.name) }
         }
 
     var theme: Theme

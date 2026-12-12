@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -41,7 +39,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -76,7 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private enum class Page { Web, Bookmarks, History }
+private enum class Page { Web, Bookmarks, History, Settings }
 
 @Composable
 fun BrowserScreen(browser: Browser) {
@@ -97,6 +94,7 @@ fun BrowserScreen(browser: Browser) {
         Page.Web -> WebPage(browser, tabsOpen, { tabsOpen = !tabsOpen }) { page = it }
         Page.Bookmarks -> EntriesPage("Bookmarks", browser.store.bookmarks, open, back)
         Page.History -> EntriesPage("History", browser.store.history, open, back, clearable = true)
+        Page.Settings -> SettingsPage(browser.store, back)
     }
 }
 
@@ -245,37 +243,7 @@ private fun Menu(browser: Browser, navigate: (Page) -> Unit) {
             DropdownMenuItem({ Text("New tab") }, { pick { browser.newTab() } })
             DropdownMenuItem({ Text("Bookmarks") }, { pick { navigate(Page.Bookmarks) } })
             DropdownMenuItem({ Text("History") }, { pick { navigate(Page.History) } })
-            DropdownMenuItem(
-                { Text("Block ads") },
-                { store.adBlock = !store.adBlock },
-                trailingIcon = { Checkbox(store.adBlock, null) }
-            )
-            ThemeRow(store)
-        }
-    }
-}
-
-@Composable
-private fun ThemeRow(store: Store) {
-    val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.extraSmall
-    Row(Modifier.height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Theme", style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.width(16.dp))
-        Row(Modifier.border(1.dp, colors.outline, shape).clip(shape)) {
-            Theme.entries.forEach { theme ->
-                val selected = theme == store.theme
-                Box(
-                    Modifier
-                        .height(28.dp)
-                        .background(if (selected) colors.primary else Color.Transparent)
-                        .clickable(role = Role.Button) { store.theme = theme }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(theme.name, color = if (selected) colors.onPrimary else colors.onSurface, style = MaterialTheme.typography.labelMedium)
-                }
-            }
+            DropdownMenuItem({ Text("Settings") }, { pick { navigate(Page.Settings) } })
         }
     }
 }
