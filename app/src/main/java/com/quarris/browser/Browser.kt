@@ -17,8 +17,11 @@ class Browser(private val context: Context, startUrl: String?) {
     val tabs = mutableStateListOf(createTab(startUrl ?: store.engine.home))
     var current by mutableStateOf(tabs.first())
 
-    fun newTab(url: String = store.engine.home) {
-        current = createTab(url).also { tabs += it }
+    fun newTab(url: String = store.engine.home, focusAddress: Boolean = false) {
+        current = createTab(url).also {
+            it.focusAddress = focusAddress
+            tabs += it
+        }
     }
 
     // WebView only darkens pages when the theme it was created with is dark, so a theme change rebuilds every tab.

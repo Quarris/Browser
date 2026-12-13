@@ -32,6 +32,7 @@ class Tab(context: Context, private val browser: Browser) {
         private set
     var icon by mutableStateOf<Bitmap?>(null)
         private set
+    var focusAddress = false
 
     val webView = WebView(context)
 

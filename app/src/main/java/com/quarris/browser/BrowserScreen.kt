@@ -46,6 +46,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -55,12 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -106,7 +110,7 @@ private fun WebPage(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit,
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
         }
-        if (tabsOpen) TabStrip(browser)
+        if (tabsOpen) TabStrip(browser, toggleTabs)
         BottomBar(browser, tabsOpen, toggleTabs, navigate)
     }
 }
@@ -150,16 +154,28 @@ private fun BarButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 
 @Composable
 private fun AddressField(tab: Tab, modifier: Modifier) {
-    var field by remember(tab, tab.url) { mutableStateOf(TextFieldValue(tab.url)) }
+    var field by remember(tab) { mutableStateOf(TextFieldValue(tab.url)) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val focus = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(tab.url, focused) {
+        if (!focused) field = TextFieldValue(tab.url)
+    }
+    LaunchedEffect(tab) {
+        if (tab.focusAddress) {
+            tab.focusAddress = false
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
     val colors = MaterialTheme.colorScheme
     val loading = tab.progress < 100
     BasicTextField(
         value = field,
         onValueChange = { field = it },
-        modifier = modifier.onTripleTap { field = field.copy(selection = TextRange(0, field.text.length)) },
+        modifier = modifier.focusRequester(focusRequester).onTripleTap { field = field.copy(selection = TextRange(0, field.text.length)) },
         textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = {
@@ -238,7 +254,7 @@ private fun Menu(browser: Browser, navigate: (Page) -> Unit) {
                 { Text(if (tab.url in store.bookmarks) "Remove bookmark" else "Bookmark this page") },
                 { pick { store.bookmarks.toggle(tab.title, tab.url) } }
             )
-            DropdownMenuItem({ Text("New tab") }, { pick { browser.newTab() } })
+            DropdownMenuItem({ Text("New tab") }, { pick { browser.newTab(focusAddress = true) } })
             DropdownMenuItem({ Text("Bookmarks") }, { pick { navigate(Page.Bookmarks) } })
             DropdownMenuItem({ Text("History") }, { pick { navigate(Page.History) } })
             DropdownMenuItem({ Text("Settings") }, { pick { navigate(Page.Settings) } })
@@ -247,13 +263,16 @@ private fun Menu(browser: Browser, navigate: (Page) -> Unit) {
 }
 
 @Composable
-private fun TabStrip(browser: Browser) {
+private fun TabStrip(browser: Browser, close: () -> Unit) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(browser.tabs) { tab ->
-            Circle(tab == browser.current, { browser.current = tab }, { browser.close(tab) }) {
+            Circle(tab == browser.current, {
+                browser.current = tab
+                close()
+            }, { browser.close(tab) }) {
                 val icon = tab.icon
                 if (icon != null) {
                     Image(icon.asImageBitmap(), tab.title, Modifier.size(20.dp))
@@ -263,7 +282,10 @@ private fun TabStrip(browser: Browser) {
             }
         }
         item {
-            Circle(false, { browser.newTab() }) { Icon(Icons.Default.Add, "New tab") }
+            Circle(false, {
+                browser.newTab(focusAddress = true)
+                close()
+            }) { Icon(Icons.Default.Add, "New tab") }
         }
     }
 }
