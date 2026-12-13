@@ -71,6 +71,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -264,39 +265,51 @@ private fun Menu(browser: Browser, navigate: (Page) -> Unit) {
 
 @Composable
 private fun TabStrip(browser: Browser, close: () -> Unit) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(browser.tabs) { tab ->
-            Circle(tab == browser.current, {
-                browser.current = tab
-                close()
-            }, { browser.close(tab) }) {
-                val icon = tab.icon
-                if (icon != null) {
-                    Image(icon.asImageBitmap(), tab.title, Modifier.size(20.dp))
-                } else {
-                    Text(Uri.parse(tab.url).host.orEmpty().removePrefix("www.").take(1).uppercase())
+    Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(browser.tabs) { tab ->
+                Circle(tab == browser.current, {
+                    browser.current = tab
+                    close()
+                }, { browser.close(tab) }) {
+                    val icon = tab.icon
+                    if (icon != null) {
+                        Image(icon.asImageBitmap(), tab.title, Modifier.size(20.dp))
+                    } else {
+                        Text(Uri.parse(tab.url).host.orEmpty().removePrefix("www.").take(1).uppercase())
+                    }
                 }
             }
+            item {
+                Circle(false, {
+                    browser.newTab(focusAddress = true)
+                    close()
+                }) { Icon(Icons.Default.Add, "New tab") }
+            }
         }
-        item {
-            Circle(false, {
-                browser.newTab(focusAddress = true)
-                close()
-            }) { Icon(Icons.Default.Add, "New tab") }
+        Circle(false, { browser.close(browser.current) }, size = 28.dp) {
+            Icon(Icons.Default.Close, "Close tab", Modifier.size(16.dp))
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Circle(selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun Circle(
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    size: Dp = 40.dp,
+    content: @Composable () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier
-            .size(40.dp)
+            .size(size)
             .clip(CircleShape)
             .background(colors.surfaceVariant)
             .border(2.dp, if (selected) colors.primary else Color.Transparent, CircleShape)
