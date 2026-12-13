@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -140,18 +141,17 @@ private fun BottomBar(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Uni
     val tab = browser.current
     Box(Modifier.navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AddressField(browser, Modifier.weight(1f))
+            AddressField(browser, Modifier.weight(1f).padding(end = 16.dp))
             BarButton(toggleTabs) {
                 val color = if (tabsOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current
                 Box(
                     Modifier.size(22.dp).border(2.dp, color, MaterialTheme.shapes.extraSmall),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("${browser.tabs.size}", color = color, style = MaterialTheme.typography.labelMedium)
+                    Text("${browser.tabs.size}", Modifier.offset(x = 0.5.dp), color = color, style = MaterialTheme.typography.labelMedium)
                 }
             }
             Menu(browser, navigate)
