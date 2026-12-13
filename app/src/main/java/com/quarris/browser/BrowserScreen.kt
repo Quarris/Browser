@@ -65,6 +65,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -85,12 +86,12 @@ fun BrowserScreen(browser: Browser) {
     val tab = browser.current
     val back = { page = Page.Web }
     val open = { url: String ->
-        tab.load(url)
+        browser.open(url)
         page = Page.Web
     }
 
     BackHandler(page != Page.Web, back)
-    BackHandler(page == Page.Web && tab.canGoBack, tab.webView::goBack)
+    BackHandler(page == Page.Web && tab?.canGoBack == true) { tab?.webView?.goBack() }
     BackHandler(page == Page.Web && tabsOpen) { tabsOpen = false }
 
     when (page) {
@@ -105,14 +106,32 @@ fun BrowserScreen(browser: Browser) {
 private fun WebPage(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit, navigate: (Page) -> Unit) {
     val tab = browser.current
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        key(tab) {
-            AndroidView(
-                factory = { tab.webView.apply { (parent as? ViewGroup)?.removeView(this) } },
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
+        if (tab == null) {
+            StartPage(Modifier.weight(1f).fillMaxWidth())
+        } else {
+            key(tab) {
+                AndroidView(
+                    factory = { tab.webView.apply { (parent as? ViewGroup)?.removeView(this) } },
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+            }
         }
         if (tabsOpen) TabStrip(browser, toggleTabs)
         BottomBar(browser, tabsOpen, toggleTabs, navigate)
+    }
+}
+
+@Composable
+private fun StartPage(modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(144.dp), tint = MaterialTheme.colorScheme.primary)
+        Text("Browser", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Search or type a URL below",
+            Modifier.padding(top = 8.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
+        )
     }
 }
 
@@ -125,7 +144,7 @@ private fun BottomBar(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Uni
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AddressField(tab, Modifier.weight(1f))
+            AddressField(browser, Modifier.weight(1f))
             BarButton(toggleTabs) {
                 val color = if (tabsOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current
                 Box(
@@ -137,7 +156,7 @@ private fun BottomBar(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Uni
             }
             Menu(browser, navigate)
         }
-        if (tab.progress < 100) {
+        if (tab != null && tab.progress < 100) {
             LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp))
         }
     }
@@ -154,25 +173,26 @@ private fun BarButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun AddressField(tab: Tab, modifier: Modifier) {
-    var field by remember(tab) { mutableStateOf(TextFieldValue(tab.url)) }
+private fun AddressField(browser: Browser, modifier: Modifier) {
+    val tab = browser.current
+    val url = tab?.url.orEmpty()
+    var field by remember(tab) { mutableStateOf(TextFieldValue(url)) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(tab.url, focused) {
-        if (!focused) field = TextFieldValue(tab.url)
+    LaunchedEffect(url, focused) {
+        if (!focused) field = TextFieldValue(url)
     }
     LaunchedEffect(tab) {
-        if (tab.focusAddress) {
+        if (tab != null && tab.focusAddress) {
             tab.focusAddress = false
             focusRequester.requestFocus()
             keyboard?.show()
         }
     }
     val colors = MaterialTheme.colorScheme
-    val loading = tab.progress < 100
     BasicTextField(
         value = field,
         onValueChange = { field = it },
@@ -180,7 +200,7 @@ private fun AddressField(tab: Tab, modifier: Modifier) {
         textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = {
-            tab.load(field.text)
+            browser.open(field.text)
             focus.clearFocus()
         }),
         singleLine = true,
@@ -198,18 +218,21 @@ private fun AddressField(tab: Tab, modifier: Modifier) {
                     if (field.text.isEmpty()) Text("Search or type URL", color = colors.onSurfaceVariant, fontSize = 15.sp)
                     input()
                 }
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clickable(role = Role.Button) { if (loading) tab.webView.stopLoading() else tab.webView.reload() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        if (loading) Icons.Default.Close else Icons.Default.Refresh,
-                        if (loading) "Stop" else "Reload",
-                        Modifier.size(20.dp),
-                        tint = colors.onSurfaceVariant
-                    )
+                if (tab != null) {
+                    val loading = tab.progress < 100
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clickable(role = Role.Button) { if (loading) tab.webView.stopLoading() else tab.webView.reload() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (loading) Icons.Default.Close else Icons.Default.Refresh,
+                            if (loading) "Stop" else "Reload",
+                            Modifier.size(20.dp),
+                            tint = colors.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -250,10 +273,11 @@ private fun Menu(browser: Browser, navigate: (Page) -> Unit) {
     Box {
         BarButton({ open = true }) { Icon(Icons.Default.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }) {
-            DropdownMenuItem({ Text("Forward") }, { pick(tab.webView::goForward) }, enabled = tab.canGoForward)
+            DropdownMenuItem({ Text("Forward") }, { pick { tab?.webView?.goForward() } }, enabled = tab?.canGoForward == true)
             DropdownMenuItem(
-                { Text(if (tab.url in store.bookmarks) "Remove bookmark" else "Bookmark this page") },
-                { pick { store.bookmarks.toggle(tab.title, tab.url) } }
+                { Text(if (tab != null && tab.url in store.bookmarks) "Remove bookmark" else "Bookmark this page") },
+                { pick { tab?.let { store.bookmarks.toggle(it.title, it.url) } } },
+                enabled = tab != null
             )
             DropdownMenuItem({ Text("New tab") }, { pick { browser.newTab(focusAddress = true) } })
             DropdownMenuItem({ Text("Bookmarks") }, { pick { navigate(Page.Bookmarks) } })
@@ -291,8 +315,10 @@ private fun TabStrip(browser: Browser, close: () -> Unit) {
                 }) { Icon(Icons.Default.Add, "New tab") }
             }
         }
-        Circle(false, { browser.close(browser.current) }, size = 28.dp) {
-            Icon(Icons.Default.Close, "Close tab", Modifier.size(16.dp))
+        browser.current?.let { current ->
+            Circle(false, { browser.close(current) }, size = 28.dp) {
+                Icon(Icons.Default.Close, "Close tab", Modifier.size(16.dp))
+            }
         }
     }
 }

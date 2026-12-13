@@ -15,7 +15,7 @@ class Browser(private val context: Context, startUrl: String?) {
     val adBlocker = AdBlocker(context)
     private var dark = store.isDark((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
     val tabs = mutableStateListOf(createTab(startUrl ?: store.engine.home))
-    var current by mutableStateOf(tabs.first())
+    var current by mutableStateOf<Tab?>(tabs.first())
 
     fun newTab(url: String = store.engine.home, focusAddress: Boolean = false) {
         current = createTab(url).also {
@@ -28,11 +28,11 @@ class Browser(private val context: Context, startUrl: String?) {
     fun applyTheme(dark: Boolean) {
         if (dark == this.dark) return
         this.dark = dark
-        val index = tabs.indexOf(current)
+        val index = current?.let(tabs::indexOf) ?: -1
         val old = tabs.toList()
         tabs.clear()
         old.forEach { tabs += createTab(it.url.ifEmpty { store.engine.home }) }
-        current = tabs[index]
+        current = tabs.getOrNull(index)
         old.forEach {
             (it.webView.parent as? ViewGroup)?.removeView(it.webView)
             it.webView.destroy()
@@ -44,11 +44,16 @@ class Browser(private val context: Context, startUrl: String?) {
         return Tab(ContextThemeWrapper(context, theme), this).apply { load(url) }
     }
 
+    fun open(input: String) {
+        val tab = current
+        if (tab == null) newTab(input) else tab.load(input)
+    }
+
     fun close(tab: Tab) {
         val index = tabs.indexOf(tab)
         tabs.removeAt(index)
         tab.webView.destroy()
-        if (tabs.isEmpty()) newTab() else if (tab == current) current = tabs[minOf(index, tabs.lastIndex)]
+        if (tab == current) current = tabs.getOrNull(minOf(index, tabs.lastIndex))
     }
 
     fun destroy() = tabs.forEach { it.webView.destroy() }
