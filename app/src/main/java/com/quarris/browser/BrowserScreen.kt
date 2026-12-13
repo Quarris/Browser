@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -117,11 +116,12 @@ private fun WebPage(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit,
 private fun BottomBar(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit, navigate: (Page) -> Unit) {
     val tab = browser.current
     Box(Modifier.navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarButton(tab.webView::goBack, enabled = tab.canGoBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-            }
-            AddressField(tab, Modifier.weight(1f).padding(2.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AddressField(tab, Modifier.weight(1f))
             BarButton(toggleTabs) {
                 val color = if (tabsOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current
                 Box(
