@@ -1,5 +1,6 @@
 package com.quarris.browser
 
+import android.webkit.CookieManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -96,7 +97,9 @@ private fun CookiesTab(modifier: Modifier) {
     val context = LocalContext.current
     var result by remember { mutableStateOf<Result<SortedMap<String, List<Cookie>>>?>(null) }
     var open by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { result = withContext(Dispatchers.IO) { runCatching { readCookies(context) } } }
+    var confirming by remember { mutableStateOf(false) }
+    var reloads by remember { mutableStateOf(0) }
+    LaunchedEffect(reloads) { result = withContext(Dispatchers.IO) { runCatching { readCookies(context) } } }
     val sites = result?.getOrNull()
     LazyColumn(modifier) {
         item {
@@ -105,7 +108,12 @@ private fun CookiesTab(modifier: Modifier) {
                 sites == null -> "Couldn't read cookies: ${result?.exceptionOrNull()?.message}"
                 else -> "${sites.size} sites · ${sites.values.sumOf { it.size }} cookies"
             }
-            Text(status, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.padding(start = 16.dp, end = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (!sites.isNullOrEmpty()) {
+                    TextButton({ confirming = true }, shape = MaterialTheme.shapes.extraSmall) { Text("Clear all") }
+                }
+            }
         }
         sites?.forEach { (site, cookies) ->
             item(site) {
@@ -118,6 +126,20 @@ private fun CookiesTab(modifier: Modifier) {
             if (open == site) items(cookies) { CookieRow(it) }
         }
     }
+    if (confirming) AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text("Clear all cookies?") },
+        text = { Text("You'll be signed out of most sites.") },
+        confirmButton = {
+            TextButton({
+                confirming = false
+                CookieManager.getInstance().removeAllCookies { reloads++ }
+            }, shape = MaterialTheme.shapes.extraSmall) { Text("Clear") }
+        },
+        dismissButton = {
+            TextButton({ confirming = false }, shape = MaterialTheme.shapes.extraSmall) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable
