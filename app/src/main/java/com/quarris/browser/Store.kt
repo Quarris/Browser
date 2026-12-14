@@ -25,6 +25,7 @@ class Store(context: Context) {
     private val adBlockState = mutableStateOf(prefs.getBoolean("adBlock", true))
     private val engineState = mutableStateOf(SearchEngine.entries.find { it.name == prefs.getString("engine", null) } ?: SearchEngine.Google)
     private val themeState = mutableStateOf(Theme.entries.find { it.name == prefs.getString("theme", null) } ?: Theme.Auto)
+    private val settingsGridState = mutableStateOf(prefs.getBoolean("settingsGrid", false))
 
     val bookmarks = EntryList(prefs, "bookmarks")
     val history = EntryList(prefs, "history", limit = 500)
@@ -48,6 +49,13 @@ class Store(context: Context) {
         set(value) {
             themeState.value = value
             prefs.edit { putString("theme", value.name) }
+        }
+
+    var settingsGrid: Boolean
+        get() = settingsGridState.value
+        set(value) {
+            settingsGridState.value = value
+            prefs.edit { putBoolean("settingsGrid", value) }
         }
 
     fun isDark(systemDark: Boolean) = when (theme) {
