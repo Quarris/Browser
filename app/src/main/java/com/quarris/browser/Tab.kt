@@ -65,6 +65,8 @@ class Tab(context: Context, private val browser: Browser) {
             builtInZoomControls = true
             displayZoomControls = false
             setSupportMultipleWindows(true)
+            // Sites serve reduced pages to WebView's user agent, so drop its WebView markers and present as Chrome.
+            userAgentString = userAgentString.replace("; wv", "").replace(Regex("Version/\\S+ "), "")
         }
         webView.setDownloadListener { url, userAgent, disposition, mimeType, _ -> download(url, userAgent, disposition, mimeType) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
