@@ -101,6 +101,8 @@ fun BrowserScreen(browser: Browser) {
         Page.History -> EntriesPage("History", browser.store.history, open, back, clearable = true)
         Page.Settings -> SettingsPage(browser.store, back)
     }
+    browser.prompt?.let { SitePromptDialog(it) }
+    browser.fullscreen?.let { FullscreenVideo(it) }
 }
 
 @Composable

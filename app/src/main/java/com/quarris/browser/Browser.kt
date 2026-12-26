@@ -1,6 +1,7 @@
 package com.quarris.browser
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.view.ContextThemeWrapper
@@ -16,6 +17,10 @@ class Browser(private val context: Context, startUrl: String?) {
     private var dark = store.isDark((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
     val tabs = mutableStateListOf(createTab(startUrl ?: store.engine.home))
     var current by mutableStateOf<Tab?>(tabs.first())
+    var prompt by mutableStateOf<SitePrompt?>(null)
+    var fullscreen by mutableStateOf<Fullscreen?>(null)
+    var pickFiles: (Intent, (Array<Uri>?) -> Unit) -> Unit = { _, done -> done(null) }
+    var requestPermissions: (Array<String>, (Boolean) -> Unit) -> Unit = { _, done -> done(false) }
 
     fun newTab(url: String = store.engine.home, focusAddress: Boolean = false) {
         current = createTab(url).also {
@@ -39,9 +44,23 @@ class Browser(private val context: Context, startUrl: String?) {
         }
     }
 
-    private fun createTab(url: String): Tab {
+    fun openWindow(): Tab = blankTab().also {
+        tabs += it
+        current = it
+    }
+
+    fun ask(host: String, what: String, permissions: Array<String>, result: (Boolean) -> Unit) {
+        prompt = SitePrompt(host, what) { allowed ->
+            prompt = null
+            if (allowed) requestPermissions(permissions, result) else result(false)
+        }
+    }
+
+    private fun createTab(url: String): Tab = blankTab().apply { load(url) }
+
+    private fun blankTab(): Tab {
         val theme = if (dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar
-        return Tab(ContextThemeWrapper(context, theme), this).apply { load(url) }
+        return Tab(ContextThemeWrapper(context, theme), this)
     }
 
     fun open(input: String) {

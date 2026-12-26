@@ -1,15 +1,26 @@
 package com.quarris.browser
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Environment
+import android.os.Message
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import androidx.compose.runtime.getValue
@@ -17,6 +28,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.ByteArrayInputStream
+
+private val media = mapOf(
+    PermissionRequest.RESOURCE_VIDEO_CAPTURE to ("camera" to listOf(Manifest.permission.CAMERA)),
+    PermissionRequest.RESOURCE_AUDIO_CAPTURE to ("microphone" to listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.MODIFY_AUDIO_SETTINGS))
+)
 
 @SuppressLint("SetJavaScriptEnabled")
 class Tab(context: Context, private val browser: Browser) {
@@ -44,7 +60,9 @@ class Tab(context: Context, private val browser: Browser) {
             loadWithOverviewMode = true
             builtInZoomControls = true
             displayZoomControls = false
+            setSupportMultipleWindows(true)
         }
+        webView.setDownloadListener { url, userAgent, disposition, mimeType, _ -> download(url, userAgent, disposition, mimeType) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, true)
         }
@@ -87,10 +105,65 @@ class Tab(context: Context, private val browser: Browser) {
             override fun onReceivedIcon(view: WebView, icon: Bitmap) {
                 this@Tab.icon = icon
             }
+
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                browser.pickFiles(params.createIntent()) { callback.onReceiveValue(it) }
+                return true
+            }
+
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+                (resultMsg.obj as WebView.WebViewTransport).webView = browser.openWindow().webView
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView) {
+                browser.tabs.find { it.webView == window }?.let(browser::close)
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val resources = request.resources.filter { it in media }
+                if (resources.isEmpty()) return request.deny()
+                val what = resources.joinToString(" and ") { media.getValue(it).first }
+                val permissions = resources.flatMap { media.getValue(it).second }.toTypedArray()
+                browser.ask(request.origin.host.orEmpty(), what, permissions) { granted ->
+                    if (granted) request.grant(resources.toTypedArray()) else request.deny()
+                }
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                browser.ask(Uri.parse(origin).host.orEmpty(), "location", permissions) { callback.invoke(origin, it, false) }
+            }
+
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                browser.fullscreen = Fullscreen(view) {
+                    browser.fullscreen = null
+                    callback.onCustomViewHidden()
+                }
+            }
+
+            override fun onHideCustomView() {
+                browser.fullscreen = null
+            }
         }
     }
 
     fun load(input: String) = webView.loadUrl(toUrl(input, browser.store.engine))
+
+    private fun download(url: String, userAgent: String, disposition: String?, mimeType: String?) {
+        val name = URLUtil.guessFileName(url, disposition, mimeType)
+        val started = runCatching {
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setMimeType(mimeType)
+                .addRequestHeader("User-Agent", userAgent)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+            webView.context.getSystemService(DownloadManager::class.java).enqueue(request)
+        }.isSuccess
+        Toast.makeText(webView.context, if (started) "Downloading $name" else "Can't download this file", Toast.LENGTH_SHORT).show()
+    }
 
     private fun sync() {
         url = webView.url.orEmpty()
