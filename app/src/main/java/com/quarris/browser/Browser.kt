@@ -19,6 +19,7 @@ class Browser(private val context: Context, startUrl: String?) {
     var current by mutableStateOf<Tab?>(tabs.first())
     var prompt by mutableStateOf<SitePrompt?>(null)
     var fullscreen by mutableStateOf<Fullscreen?>(null)
+    var consoleOpen by mutableStateOf(false)
     var pickFiles: (Intent, (Array<Uri>?) -> Unit) -> Unit = { _, done -> done(null) }
     var requestPermissions: (Array<String>, (Boolean) -> Unit) -> Unit = { _, done -> done(false) }
 

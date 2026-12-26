@@ -93,6 +93,7 @@ fun BrowserScreen(browser: Browser) {
 
     BackHandler(page != Page.Web, back)
     BackHandler(page == Page.Web && tab?.canGoBack == true) { tab?.webView?.goBack() }
+    BackHandler(page == Page.Web && browser.consoleOpen) { browser.consoleOpen = false }
     BackHandler(page == Page.Web && tabsOpen) { tabsOpen = false }
 
     when (page) {
@@ -119,6 +120,7 @@ private fun WebPage(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Unit,
                 )
             }
         }
+        if (browser.consoleOpen && tab != null) ConsolePanel(tab) { browser.consoleOpen = false }
         if (tabsOpen) TabStrip(browser, toggleTabs)
         BottomBar(browser, tabsOpen, toggleTabs, navigate)
     }
@@ -285,6 +287,7 @@ private fun Menu(browser: Browser, navigate: (Page) -> Unit) {
             DropdownMenuItem({ Text("Bookmarks") }, { pick { navigate(Page.Bookmarks) } })
             DropdownMenuItem({ Text("History") }, { pick { navigate(Page.History) } })
             DropdownMenuItem({ Text("Settings") }, { pick { navigate(Page.Settings) } })
+            DropdownMenuItem({ Text("Console") }, { pick { browser.consoleOpen = true } }, enabled = tab != null)
         }
     }
 }

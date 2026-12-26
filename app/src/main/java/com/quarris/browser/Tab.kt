@@ -10,12 +10,14 @@ import android.net.Uri
 import android.os.Environment
 import android.os.Message
 import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -25,6 +27,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.ByteArrayInputStream
@@ -49,6 +52,7 @@ class Tab(context: Context, private val browser: Browser) {
     var icon by mutableStateOf<Bitmap?>(null)
         private set
     var focusAddress = false
+    val console = mutableStateListOf<ConsoleEntry>()
 
     val webView = WebView(context)
 
@@ -69,6 +73,7 @@ class Tab(context: Context, private val browser: Browser) {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 if (!request.isForMainFrame && browser.store.adBlock && browser.adBlocker.isBlocked(request.url.host)) {
+                    log(Level.Blocked, "Blocked by ad blocker  ${request.url}")
                     WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 } else null
 
@@ -82,8 +87,17 @@ class Tab(context: Context, private val browser: Browser) {
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                console.clear()
                 icon = favicon
                 sync()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                log(Level.Failed, "${error.description}  ${request.url}")
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (response.statusCode >= 400) log(Level.Failed, "${response.statusCode} ${response.reasonPhrase}  ${request.url}")
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = sync()
@@ -104,6 +118,16 @@ class Tab(context: Context, private val browser: Browser) {
 
             override fun onReceivedIcon(view: WebView, icon: Bitmap) {
                 this@Tab.icon = icon
+            }
+
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                val level = when (message.messageLevel()) {
+                    ConsoleMessage.MessageLevel.ERROR -> Level.Error
+                    ConsoleMessage.MessageLevel.WARNING -> Level.Warning
+                    else -> Level.Log
+                }
+                log(level, message.message(), "${message.sourceId().substringAfter("://")}:${message.lineNumber()}")
+                return true
             }
 
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
@@ -150,6 +174,13 @@ class Tab(context: Context, private val browser: Browser) {
     }
 
     fun load(input: String) = webView.loadUrl(toUrl(input, browser.store.engine))
+
+    private fun log(level: Level, message: String, source: String = "Request") {
+        webView.post {
+            console += ConsoleEntry(level, message, source)
+            if (console.size > 500) console.removeAt(0)
+        }
+    }
 
     private fun download(url: String, userAgent: String, disposition: String?, mimeType: String?) {
         val name = URLUtil.guessFileName(url, disposition, mimeType)
