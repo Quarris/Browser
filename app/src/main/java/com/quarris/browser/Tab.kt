@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.Message
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -54,7 +55,8 @@ class Tab(context: Context, private val browser: Browser) {
     var focusAddress = false
     val console = mutableStateListOf<ConsoleEntry>()
 
-    val webView = WebView(context)
+    // Without explicit match-parent params WebView treats its height as wrap-content and tells pages the viewport is a few pixels tall.
+    val webView = WebView(context).apply { layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
 
     init {
         with(webView.settings) {
