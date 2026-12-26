@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,7 +61,8 @@ private typealias Cookies = Result<SortedMap<String, List<Cookie>>>?
 
 private enum class Pane(val title: String, val icon: Int) {
     General("General", R.drawable.ic_tune),
-    Cookies("Cookies", R.drawable.ic_cookie)
+    Cookies("Cookies", R.drawable.ic_cookie),
+    Addresses("Addresses", R.drawable.ic_history)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,11 +85,18 @@ fun SettingsPage(store: Store, onBack: () -> Unit) {
     }) { padding ->
         val modifier = Modifier.padding(padding)
         when (pane) {
-            null -> Home(store, modifier, { if (it == Pane.Cookies) cookieSummary(cookies) else "Search engine, theme, ad blocking" }) { pane = it }
+            null -> Home(store, modifier, { subtitle(it, store, cookies) }) { pane = it }
             Pane.General -> General(store, modifier)
             Pane.Cookies -> CookiesPane(cookies, modifier) { reloads++ }
+            Pane.Addresses -> AddressesPane(store.addresses, modifier)
         }
     }
+}
+
+private fun subtitle(pane: Pane, store: Store, cookies: Cookies) = when (pane) {
+    Pane.General -> "Search engine, theme, ad blocking"
+    Pane.Cookies -> cookieSummary(cookies)
+    Pane.Addresses -> store.addresses.run { "${remembered.size} remembered · ${forgotten.size} forgotten" }
 }
 
 private fun cookieSummary(cookies: Cookies) = when {
@@ -212,6 +221,62 @@ private fun CookiesPane(cookies: Cookies, modifier: Modifier, onCleared: () -> U
         }
     )
 }
+
+@Composable
+private fun AddressesPane(addresses: Addresses, modifier: Modifier) {
+    var editing by remember { mutableStateOf<String?>(null) }
+    LazyColumn(modifier) {
+        item {
+            Column {
+                Section("Suggestions")
+                ListItem(
+                    headlineContent = { Text("Suggest after typing") },
+                    supportingContent = { Text("Times typed") },
+                    trailingContent = { NumberSwitch(addresses.suggestAfter) { addresses.suggestAfter = it } }
+                )
+                ListItem(
+                    headlineContent = { Text("Suggestions shown") },
+                    trailingContent = { NumberSwitch(addresses.shown) { addresses.shown = it } }
+                )
+                Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    Box(Modifier.weight(1f)) { Section("Remembered") }
+                    if (addresses.remembered.isNotEmpty()) {
+                        TextButton(addresses::clear, shape = MaterialTheme.shapes.extraSmall) { Text("Clear all") }
+                    }
+                }
+            }
+        }
+        items(addresses.remembered, { it.address }) { typed ->
+            AddressRow(typed.address, 52.dp) { close ->
+                DropdownMenuItem({ Text("Edit") }, { close(); editing = typed.address })
+                DropdownMenuItem({ Text("Remove") }, { close(); addresses.remove(typed.address) })
+                DropdownMenuItem({ Text("Forget") }, { close(); addresses.forget(typed.address) })
+            }
+        }
+        if (addresses.remembered.isEmpty()) item { Hint("Addresses you type appear here") }
+        item { Section("Forgotten") }
+        items(addresses.forgotten, { it }) { address ->
+            AddressRow(address, 52.dp) { close ->
+                DropdownMenuItem({ Text("Remember again") }, { close(); addresses.rememberAgain(address) })
+            }
+        }
+        if (addresses.forgotten.isEmpty()) item { Hint("Addresses you forget appear here") }
+    }
+    editing?.let { EditAddressDialog(it, addresses) { editing = null } }
+}
+
+@Composable
+private fun NumberSwitch(value: Int, onPick: (Int) -> Unit) = Segmented((1..5).toList(), value, onPick, 28.dp) { n, color ->
+    Text("$n", color = color, style = MaterialTheme.typography.labelMedium)
+}
+
+@Composable
+private fun Hint(text: String) = Text(
+    text,
+    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.bodyMedium
+)
 
 @Composable
 private fun CookieRow(cookie: Cookie) {

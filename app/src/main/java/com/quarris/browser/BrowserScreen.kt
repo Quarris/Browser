@@ -146,7 +146,7 @@ private fun BottomBar(browser: Browser, tabsOpen: Boolean, toggleTabs: () -> Uni
     Box(Modifier.navigationBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Bottom
         ) {
             AddressField(browser, Modifier.weight(1f).padding(end = 16.dp))
             BarButton(toggleTabs) {
@@ -186,8 +186,14 @@ private fun AddressField(browser: Browser, modifier: Modifier) {
     val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val addresses = browser.store.addresses
+    var typing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(url, focused) {
-        if (!focused) field = TextFieldValue(url)
+        if (!focused) {
+            field = TextFieldValue(url)
+            typing = false
+        }
     }
     LaunchedEffect(tab) {
         if (tab != null && tab.focusAddress) {
@@ -196,51 +202,65 @@ private fun AddressField(browser: Browser, modifier: Modifier) {
             keyboard?.show()
         }
     }
+    val go = { input: String ->
+        addresses.record(input)
+        browser.open(input)
+        focus.clearFocus()
+    }
+    val suggestions = if (focused && typing) addresses.suggest(field.text) else emptyList()
     val colors = MaterialTheme.colorScheme
-    BasicTextField(
-        value = field,
-        onValueChange = { field = it },
-        modifier = modifier.focusRequester(focusRequester).onTripleTap { field = field.copy(selection = TextRange(0, field.text.length)) },
-        textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = {
-            browser.open(field.text)
-            focus.clearFocus()
-        }),
-        singleLine = true,
-        interactionSource = interaction,
-        cursorBrush = SolidColor(colors.primary),
-        decorationBox = { input ->
-            Row(
-                Modifier
-                    .height(36.dp)
-                    .border(if (focused) 2.dp else 1.dp, if (focused) colors.primary else colors.outline, MaterialTheme.shapes.extraSmall)
-                    .padding(start = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.weight(1f)) {
-                    if (field.text.isEmpty()) Text("Search or type URL", color = colors.onSurfaceVariant, fontSize = 15.sp)
-                    input()
-                }
-                if (tab != null) {
-                    val loading = tab.progress < 100
-                    Box(
-                        Modifier
-                            .size(32.dp)
-                            .clickable(role = Role.Button) { if (loading) tab.webView.stopLoading() else tab.webView.reload() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (loading) Icons.Default.Close else Icons.Default.Refresh,
-                            if (loading) "Stop" else "Reload",
-                            Modifier.size(20.dp),
-                            tint = colors.onSurfaceVariant
-                        )
+    Column(modifier) {
+        if (suggestions.isNotEmpty()) Suggestions(suggestions, addresses, go) { editing = it }
+        BasicTextField(
+            value = field,
+            onValueChange = {
+                if (it.text != field.text) typing = true
+                field = it
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 2.dp)
+                .focusRequester(focusRequester)
+                .onTripleTap { field = field.copy(selection = TextRange(0, field.text.length)) },
+            textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { go(field.text) }),
+            singleLine = true,
+            interactionSource = interaction,
+            cursorBrush = SolidColor(colors.primary),
+            decorationBox = { input ->
+                Row(
+                    Modifier
+                        .height(36.dp)
+                        .border(if (focused) 2.dp else 1.dp, if (focused) colors.primary else colors.outline, MaterialTheme.shapes.extraSmall)
+                        .padding(start = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (field.text.isEmpty()) Text("Search or type URL", color = colors.onSurfaceVariant, fontSize = 15.sp)
+                        input()
+                    }
+                    if (tab != null) {
+                        val loading = tab.progress < 100
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .clickable(role = Role.Button) { if (loading) tab.webView.stopLoading() else tab.webView.reload() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                if (loading) Icons.Default.Close else Icons.Default.Refresh,
+                                if (loading) "Stop" else "Reload",
+                                Modifier.size(20.dp),
+                                tint = colors.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
-        }
-    )
+        )
+    }
+    editing?.let { EditAddressDialog(it, addresses) { editing = null } }
 }
 
 // Watches taps before the text field sees them; the third tap is consumed so the field can't override the selection.

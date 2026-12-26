@@ -2,6 +2,7 @@ package com.quarris.browser
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.edit
@@ -9,6 +10,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class Entry(val title: String, val url: String)
+
+data class Typed(val address: String, val count: Int)
 
 enum class Theme { Auto, Light, Dark }
 
@@ -29,6 +32,7 @@ class Store(context: Context) {
 
     val bookmarks = EntryList(prefs, "bookmarks")
     val history = EntryList(prefs, "history", limit = 500)
+    val addresses = Addresses(prefs)
 
     var adBlock: Boolean
         get() = adBlockState.value
@@ -96,5 +100,94 @@ class EntryList(private val prefs: SharedPreferences, private val key: String, p
 
     private fun save() = prefs.edit {
         putString(key, JSONArray(items.map { JSONObject().put("title", it.title).put("url", it.url) }).toString())
+    }
+}
+
+class Addresses(private val prefs: SharedPreferences) {
+    val remembered = mutableStateListOf<Typed>()
+    val forgotten = mutableStateListOf<String>()
+    private val suggestAfterState = mutableIntStateOf(prefs.getInt("suggestAfter", 2))
+    private val shownState = mutableIntStateOf(prefs.getInt("suggestionsShown", 3))
+
+    init {
+        val typed = JSONArray(prefs.getString("typed", null) ?: "[]")
+        repeat(typed.length()) { typed.getJSONObject(it).run { remembered += Typed(getString("address"), getInt("count")) } }
+        val blocked = JSONArray(prefs.getString("forgotten", null) ?: "[]")
+        repeat(blocked.length()) { forgotten += blocked.getString(it) }
+    }
+
+    var suggestAfter: Int
+        get() = suggestAfterState.intValue
+        set(value) {
+            suggestAfterState.intValue = value
+            prefs.edit { putInt("suggestAfter", value) }
+        }
+
+    var shown: Int
+        get() = shownState.intValue
+        set(value) {
+            shownState.intValue = value
+            prefs.edit { putInt("suggestionsShown", value) }
+        }
+
+    fun record(input: String) {
+        val address = normalize(input) ?: return
+        if (address in forgotten) return
+        val count = remembered.find { it.address == address }?.count ?: 0
+        remembered.removeAll { it.address == address }
+        remembered.add(0, Typed(address, count + 1))
+        save()
+    }
+
+    fun suggest(input: String): List<String> {
+        val text = input.trim()
+        if (text.isEmpty()) return emptyList()
+        return remembered
+            .filter { it.count >= suggestAfter && it.address.contains(text, ignoreCase = true) }
+            .sortedWith(compareBy<Typed> { !it.address.startsWith(text, ignoreCase = true) }.thenByDescending { it.count })
+            .take(shown)
+            .map { it.address }
+    }
+
+    fun edit(address: String, to: String) {
+        val target = normalize(to) ?: return
+        val index = remembered.indexOfFirst { it.address == address }
+        if (index < 0) return
+        val edited = Typed(target, remembered[index].count)
+        remembered[index] = edited
+        remembered.removeAll { it.address == target && it !== edited }
+        save()
+    }
+
+    fun remove(address: String) {
+        remembered.removeAll { it.address == address }
+        save()
+    }
+
+    fun forget(address: String) {
+        remove(address)
+        if (address !in forgotten) forgotten += address
+        save()
+    }
+
+    fun rememberAgain(address: String) {
+        forgotten.remove(address)
+        save()
+    }
+
+    fun clear() {
+        remembered.clear()
+        save()
+    }
+
+    private fun normalize(input: String): String? {
+        val text = input.trim().removeSuffix("/")
+        val isAddress = "://" in text || text.startsWith("about:") || (' ' !in text && '.' in text)
+        return if (isAddress) text.removePrefix("https://") else null
+    }
+
+    private fun save() = prefs.edit {
+        putString("typed", JSONArray(remembered.map { JSONObject().put("address", it.address).put("count", it.count) }).toString())
+        putString("forgotten", JSONArray(forgotten).toString())
     }
 }
