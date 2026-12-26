@@ -177,6 +177,11 @@ class Tab(context: Context, private val browser: Browser) {
 
     fun load(input: String) = webView.loadUrl(toUrl(input, browser.store.engine))
 
+    fun run(script: String) {
+        log(Level.Input, script, "You")
+        webView.evaluateJavascript(script) { log(Level.Result, it ?: "null", "Result") }
+    }
+
     private fun log(level: Level, message: String, source: String = "Request") {
         webView.post {
             console += ConsoleEntry(level, message, source)
